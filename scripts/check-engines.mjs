@@ -1,3 +1,6 @@
+/**
+ * @file 在封裝前檢查引擎架構、最低系統、相依性、版本、雜湊與授權資料。
+ */
 import { access, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { resolve, join } from 'node:path';

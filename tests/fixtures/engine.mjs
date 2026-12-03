@@ -1,3 +1,6 @@
+/**
+ * @file 模擬探測、轉檔、錯誤與取消行為，供子程序生命週期測試使用。
+ */
 // Controlled subprocess fixture; this does not stand in for real FFmpeg acceptance tests.
 import { writeFileSync } from 'node:fs';
 const mode = process.argv[2];

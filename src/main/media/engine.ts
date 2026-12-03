@@ -7,7 +7,19 @@ import type { Command } from './process.ts';
 import { availablePresets } from './presets.ts';
 import type { Preset } from '../../shared/types.ts';
 import { MediaError } from '../services/errors.ts';
+/**
+ * 已驗證的影音引擎、可用預設與 FFmpeg 版本資訊。
+ */
 export interface Engine { ffmpeg: Command; ffprobe: Command; presets: Preset[]; version: string }
+/**
+ * 核對隨附引擎的架構、完整性與版本，再探測編碼能力。
+ * 打包後若執行檔雜湊因簽章而改變，改驗證 App 的簽章完整性；
+ * VideoToolbox 探測失敗時，依軟體編碼能力建立備援預設。
+ * @param root 包含 ffmpeg、ffprobe 與 manifest.json 的資源目錄。
+ * @param packagedBundle 打包後的 App 路徑；開發環境不提供此參數。
+ * @returns 已可使用的引擎命令與輸出預設。
+ * @throws {MediaError} 驗證或能力探測失敗時回報 ENGINE_UNAVAILABLE。
+ */
 export async function loadEngine(root: string, packagedBundle?: string): Promise<Engine> {
   try {
     const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8'));

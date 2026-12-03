@@ -1,3 +1,6 @@
+/**
+ * @file 整合 TypeScript、Vue 與執行環境的 lint 規則，排除生成檔案。
+ */
 import js from '@eslint/js';
 import ts from 'typescript-eslint';
 import vue from 'eslint-plugin-vue';

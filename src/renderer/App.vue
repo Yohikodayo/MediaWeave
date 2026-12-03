@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @file 管理單檔轉換介面的選檔、設定、工作訂閱與操作狀態。
+ */
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { AppState, ConversionJob, MediaInfo, OutputTarget, Quality, Result } from '../shared/types.ts';
 
@@ -20,21 +23,44 @@ const audio = computed(() => media.value?.streams.filter(s => s.type === 'audio'
 const lossless = computed(() => ['wav', 'flac'].includes(presetId.value));
 const labels = { queued: '準備轉檔', running: '轉檔中', cancelling: '正在取消', cancelled: '已取消', succeeded: '轉檔完成', failed: '轉檔失敗' };
 let unsubscribe: (() => void) | undefined;
+/**
+ * 取出 IPC 成功結果，或將結構化錯誤轉為介面可捕捉的例外。
+ * @param response preload 回傳的操作結果。
+ * @returns 成功分支的資料。
+ * @throws {Error} 失敗分支中的使用者錯誤訊息。
+ */
 function unwrap<T>(response: Result<T>): T {
   if (!response.ok) throw new Error(response.error.message);
   return response.value;
 }
+/**
+ * 統一設定介面忙碌狀態，捕捉操作錯誤並在結束後解除鎖定。
+ * @param action 本次要執行的非同步介面操作。
+ * @returns 操作處理完畢後結束；錯誤會寫入介面狀態。
+ */
 async function operation(action: () => Promise<void>) {
   working.value = true; error.value = '';
   try { await action(); } catch (cause) { error.value = cause instanceof Error ? cause.message : '無法完成操作。'; }
   finally { working.value = false; }
 }
+/**
+ * 套用選檔結果，清除舊輸出與工作狀態，並確認預設仍相容。
+ * @param value 新的媒體資訊；取消選檔時為 null 並保留原狀。
+ */
 function acceptMedia(value: MediaInfo | null) {
   if (!value) return;
   media.value = value; output.value = undefined; job.value = undefined;
   if (!presets.value.some(p => p.id === presetId.value)) presetId.value = presets.value[0]?.id ?? '';
 }
+/**
+ * 介面可操作時開啟原生選檔視窗，再套用成功匯入的媒體。
+ */
 function chooseInput() { if (!disabled.value) void operation(async () => acceptMedia(unwrap(await api.selectInput()))); }
+/**
+ * 處理單檔拖放，經由 preload 取得檔案參照並交給主程序驗證。
+ * @param event 來源區域的拖放事件。
+ * @returns 匯入或錯誤訊息處理完成後結束。
+ */
 async function drop(event: DragEvent) {
   hovering.value = false;
   if (disabled.value) return;
@@ -42,10 +68,18 @@ async function drop(event: DragEvent) {
   if (!files || files.length !== 1) { error.value = '每次請拖入一個影音檔案。'; return; }
   await operation(async () => acceptMedia(unwrap(await api.importDroppedFile(files[0]))));
 }
+/**
+ * 依目前來源及預設開啟儲存對話框；使用者取消時保留原目標。
+ */
 function chooseOutput() {
   if (!media.value || disabled.value) return;
   void operation(async () => { output.value = unwrap(await api.selectOutput(media.value!.id, presetId.value)) ?? output.value; });
 }
+/**
+ * 提交目前來源、目標與品質，接收工作快照並清除已使用的輸出參照。
+ * 若狀態事件先於 IPC 回應抵達，不將較新的狀態退回 queued。
+ * @returns 請求處理完成後結束，實際轉檔進度由訂閱事件更新。
+ */
 async function start() {
   if (!media.value || !output.value || disabled.value) return;
   await operation(async () => {
@@ -55,12 +89,28 @@ async function start() {
     output.value = undefined;
   });
 }
+/**
+ * 將目前工作的取消要求交給主程序，等待後續事件更新狀態。
+ */
 function cancel() { if (job.value) void operation(async () => { unwrap(await api.cancelConversion(job.value!.id)); }); }
+/**
+ * 請求主程序在 Finder 中顯示目前工作產生的檔案。
+ */
 function reveal() { if (job.value) void operation(async () => { unwrap(await api.revealOutput(job.value!.id)); }); }
+/**
+ * 將秒數格式化為時、分、秒，無時長資訊時回傳提示文字。
+ * @param seconds 可選的媒體時長，單位為秒。
+ * @returns HH:mm:ss 格式或「未知時長」。
+ */
 function duration(seconds?: number): string {
   if (seconds === undefined) return '未知時長';
   return `${Math.floor(seconds / 3600).toString().padStart(2, '0')}:${Math.floor(seconds / 60 % 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 }
+/**
+ * 以十進位容量單位格式化檔案大小，保留一位或兩位小數。
+ * @param bytes 檔案大小，單位為位元組。
+ * @returns MB 或 GB 的顯示文字。
+ */
 function size(bytes: number): string { return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`; }
 onMounted(() => {
   if (!api) { error.value = '請使用 npm run dev 啟動桌面應用程式。'; return; }

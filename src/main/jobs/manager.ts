@@ -10,11 +10,20 @@ import { ProgressParser } from '../media/progress.ts';
 import { commitOutput, createTemporary, cleanupTemporary, validateInput } from '../services/files.ts';
 import type { InputFile, TargetFile, TemporaryOutput } from '../services/files.ts';
 
+/**
+ * 單次工作所需的已驗證來源、目標、媒體資訊、預設及覆寫授權。
+ */
 interface JobInput { input: InputFile; target: TargetFile; media: MediaInfo; preset: Preset; quality: Quality; overwrite: boolean }
+/**
+ * 工作管理器依賴的引擎命令、狀態通知與診斷儲存介面。
+ */
 interface Dependencies {
   ffmpeg: Command; ffprobe: Command; update: (job: ConversionJob) => void;
   log: (id: string, text: string, paths: string[]) => Promise<void>;
 }
+/**
+ * 限制同時一個轉檔工作，集中管理程序、取消、驗證、提交與清理。
+ */
 export class JobManager {
   private deps: Dependencies;
   private child?: ChildProcessWithoutNullStreams;
@@ -22,10 +31,31 @@ export class JobManager {
   private done: Promise<void> = Promise.resolve();
   private busy = false;
   private committing = false;
+  /**
+   * 注入引擎與通知依賴，不在建立實例時啟動轉檔。
+   * @param deps 引擎命令與由主程序提供的回呼函式。
+   */
   constructor(deps: Dependencies) { this.deps = deps; }
+  /**
+   * 取得目前或最近一次工作的深層副本，避免外部直接修改狀態。
+   * @returns 工作快照；尚未建立工作時為 undefined。
+   */
   get current(): ConversionJob | undefined { return this.job ? structuredClone(this.job) : undefined; }
+  /**
+   * 判斷是否仍有工作正在執行或完成清理。
+   * @returns 工作鎖尚未釋放時為 true。
+   */
   get active(): boolean { return this.busy; }
+  /**
+   * 將目前工作的深層副本交給通知回呼，不暴露內部狀態物件。
+   */
   private publish(): void { if (this.job) this.deps.update(structuredClone(this.job)); }
+  /**
+   * 取得單工鎖並建立 queued 工作，再延後至微任務啟動實際處理。
+   * @param options 已驗證的工作參數與覆寫授權。
+   * @returns 建立當下的工作快照。
+   * @throws {MediaError} 尚有工作未結束時回報 BUSY。
+   */
   start(options: JobInput): ConversionJob {
     if (this.busy) throw new MediaError('BUSY', '請等待目前轉檔完成或取消。');
     this.busy = true; this.committing = false;
@@ -36,6 +66,11 @@ export class JobManager {
     this.done = Promise.resolve().then(() => this.run(options));
     return initial;
   }
+  /**
+   * 標記取消並通知執行中的子程序；已終止或開始提交的工作不再取消。
+   * @param id 要取消的工作識別碼。
+   * @throws {MediaError} 工作不存在或識別碼不符。
+   */
   cancel(id: string): void {
     if (!this.job || this.job.id !== id) throw new MediaError('INVALID_INPUT', '找不到此轉檔工作。');
     if (!this.busy || this.committing || this.job.state === 'cancelling') return;
@@ -43,12 +78,30 @@ export class JobManager {
     // run() owns process termination and waits for close before cleanup.
     this.child?.emit('mediaweave-cancel');
   }
+  /**
+   * 要求取消目前工作，等待子程序關閉與暫存清理後才結束。
+   * @returns 目前工作的生命週期完成後結束。
+   */
   async shutdown(): Promise<void> {
     if (this.job && this.busy) this.cancel(this.job.id);
     await this.done;
   }
+  /**
+   * 等待目前工作完成，工作成功與否須讀取 current 的狀態判斷。
+   * @returns 工作處理與收尾結束後完成的 Promise。
+   */
   async wait(): Promise<void> { await this.done; }
+  /**
+   * 判斷目前工作是否已提出取消要求且仍待收尾。
+   * @returns 狀態為 cancelling 時為 true。
+   */
   private cancelled(): boolean { return this.job?.state === 'cancelling'; }
+  /**
+   * 執行來源驗證、轉檔、輸出探測與提交，統一記錄終止狀態並收尾。
+   * 等待子程序 close 後才釋放資源；提交失敗時保留可恢復的暫存結果。
+   * @param options 建立工作時保存的參數。
+   * @returns 工作結束並發布最終狀態後完成；轉檔錯誤記錄於工作資料。
+   */
   private async run(options: JobInput): Promise<void> {
     let temp: TemporaryOutput | undefined; let stderr = ''; let preserve = false;
     try {

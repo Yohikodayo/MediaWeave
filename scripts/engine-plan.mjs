@@ -1,5 +1,11 @@
+/**
+ * @file 保存固定來源版本、校驗值及各建置階段的受控設定參數。
+ */
 // Archive hashes cross-checked against Homebrew source formula metadata.
 // Homebrew is not used at build time.
+/**
+ * 固定建置來源的版本、下載位置、解壓目錄與 SHA-256；下載後必須逐一核對。
+ */
 export const SOURCES = {
   pkgconf: {
     version: '3.0.11', url: 'https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz',
@@ -17,6 +23,11 @@ export const SOURCES = {
     filename: 'lame-4.0.tar.gz', directory: 'lame-4.0'
   }
 };
+/**
+ * 建立僅使用允許元件的 FFmpeg 設定參數，明確指定本機 pkgconf。
+ * @param {string} prefix 專案快取內的相依套件安裝前綴。
+ * @returns {string[]} 停用 GPL、nonfree、自動偵測及網路的 configure 參數。
+ */
 export function ffmpegFlags(prefix) {
   return [
     `--prefix=${prefix}`, '--cc=/usr/bin/clang', '--cxx=/usr/bin/clang++',
@@ -29,13 +40,28 @@ export function ffmpegFlags(prefix) {
     `--extra-ldflags=-mmacosx-version-min=12.0 -L${prefix}/lib`
   ];
 }
+/**
+ * 建立 pkgconf 的靜態建置設定，避免依賴開發機的動態函式庫。
+ * @param {string} prefix 專案快取內的安裝前綴。
+ * @returns {string[]} pkgconf 的 configure 參數。
+ */
 export function pkgconfFlags(prefix) {
   return [`--prefix=${prefix}`, '--disable-shared', '--enable-static', '--disable-dependency-tracking'];
 }
+/**
+ * 建立 LAME 靜態函式庫設定，停用前端與需要額外相依套件的解碼器。
+ * @param {string} prefix 專案快取內的安裝前綴。
+ * @returns {string[]} LAME 的 configure 參數。
+ */
 export function lameFlags(prefix) {
   return [`--prefix=${prefix}`, '--disable-shared', '--enable-static',
     '--disable-frontend', '--disable-decoder', '--disable-dependency-tracking'];
 }
+/**
+ * 拒絕明確啟用 nonfree 的建置設定；此檢查不等同完整授權審查。
+ * @param {string} configuration 執行檔回報的建置參數文字。
+ * @throws {Error} 偵測到 --enable-nonfree 參數。
+ */
 export function assertRedistributable(configuration) {
   if (/(?:^|\s)--enable-nonfree(?:\s|$|=)/.test(configuration)) {
     throw new Error('The engine was built with --enable-nonfree and cannot be bundled for redistribution.');

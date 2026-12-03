@@ -1,3 +1,6 @@
+/**
+ * @file 透過已校驗的官方 ZIP 與 macOS ditto 修復不完整的 Electron 安裝。
+ */
 import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, readFile, writeFile, rename, rm, mkdtemp, lstat } from 'node:fs/promises';
@@ -9,6 +12,13 @@ import { execute } from './build-engines.mjs';
 const require = createRequire(import.meta.url);
 const relativeExecutable = 'Electron.app/Contents/MacOS/Electron';
 
+/**
+ * 核對解壓目錄的版本與主要執行檔，確認可供目前 macOS 安裝流程使用。
+ * @param {string} dist Electron 解壓目錄。
+ * @param {string} version npm 套件要求的版本字串。
+ * @returns {Promise<string>} 具有執行權限的 Electron 主程式路徑。
+ * @throws {Error} 版本不符、主要執行檔缺少或沒有執行權限。
+ */
 export async function verifyElectronDistribution(dist, version) {
   if ((await readFile(join(dist, 'version'), 'utf8')).trim().replace(/^v/, '') !== version) throw new Error('Electron distribution version does not match the npm package.');
   const executable = join(dist, relativeExecutable);
@@ -16,10 +26,27 @@ export async function verifyElectronDistribution(dist, version) {
   await access(executable, constants.X_OK);
   return executable;
 }
+/**
+ * 使用 npm 套件內的官方雜湊核對 Electron ZIP，包括既有下載快取。
+ * @param {string} path Electron ZIP 路徑。
+ * @param {string} expected 對應版本與架構的 SHA-256。
+ * @returns {Promise<void>} 壓縮檔雜湊相符後完成。
+ * @throws {Error} 預期雜湊不存在、檔案無法讀取或雜湊不符。
+ */
 export async function verifyElectronArchive(path, expected) {
   const actual = createHash('sha256').update(await readFile(path)).digest('hex');
   if (typeof expected !== 'string' || actual !== expected) throw new Error('Electron archive SHA-256 mismatch. The incomplete or modified archive will not be installed.');
 }
+/**
+ * 檢查並修復 Electron 安裝，於暫存目錄驗證成功後才替換 dist。
+ * 重新解壓失敗時保留原安裝，已完整安裝時只修復 path.txt。
+ * @param {object} [options={}] 安裝位置與可注入的下載、解壓依賴，供測試使用。
+ * @param {string} [options.packageRoot] Electron npm 套件根目錄。
+ * @param {Function} [options.download] 回傳已下載 ZIP 路徑的非同步函式。
+ * @param {Function} [options.extract] 接收 ZIP 與目標目錄的非同步解壓函式。
+ * @returns {Promise<string>} 可執行的 Electron 主程式路徑。
+ * @throws {Error} 平台不符，或下載、校驗、解壓、檔案提交失敗。
+ */
 export async function ensureElectron(options = {}) {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('MediaWeave requires macOS arm64.');
   const packageRoot = options.packageRoot ?? dirname(require.resolve('electron/package.json'));

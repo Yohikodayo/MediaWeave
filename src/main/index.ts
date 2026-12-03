@@ -1,3 +1,6 @@
+/**
+ * @file Electron 主程序入口，協調視窗生命週期、受限 IPC 與本機影音工作。
+ */
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 import { basename, dirname, extname, join } from 'node:path';
@@ -31,15 +34,31 @@ const inputs = new Map<string, { input: InputFile; media: MediaInfo }>();
 const targets = new Map<string, { target: TargetFile; inputId: string; presetId: string }>();
 let settingsStore: SettingsStore;
 let settings: Settings;
+/**
+ * 取得已通過檢查的隨附轉檔引擎。
+ * @returns 可執行的引擎與輸出預設。
+ * @throws {MediaError} 引擎尚未就緒時回報 ENGINE_UNAVAILABLE。
+ */
 function requireEngine(): Engine {
   if (!engine) throw new MediaError('ENGINE_UNAVAILABLE', engineMessage);
   return engine;
 }
+/**
+ * 以受控識別碼查詢主程序保存的來源檔案，不接受任意路徑。
+ * @param id 待驗證的來源識別碼。
+ * @returns 來源檔案參照及其媒體資訊。
+ * @throws {MediaError} 識別碼格式錯誤或來源參照已失效。
+ */
 function inputById(id: unknown) {
   const input = inputs.get(identifier(id));
   if (!input) throw new MediaError('INVALID_INPUT', '來源檔案已失效，請重新選取。');
   return input;
 }
+/**
+ * 確認 IPC 請求來自目前視窗的主框架與預期載入位置。
+ * @param event Electron 提供的 IPC 呼叫事件。
+ * @throws {MediaError} 傳送者、框架或頁面來源不符合限制。
+ */
 function trusted(event: IpcMainInvokeEvent): void {
   if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new MediaError('INVALID_INPUT', '拒絕未授權的介面請求。');
   const url = event.senderFrame?.url ?? '';
@@ -49,9 +68,20 @@ function trusted(event: IpcMainInvokeEvent): void {
     throw new MediaError('INVALID_INPUT', '拒絕非預期來源。');
   }
 }
+/**
+ * 註冊固定 IPC 通道，統一執行來源驗證並將例外轉為結構化結果。
+ * @param channel 應用程式預先定義的通道名稱。
+ * @param action 接收未信任參數並負責驗證的非同步處理函式。
+ */
 function handle(channel: string, action: (...args: unknown[]) => Promise<unknown>) {
   ipcMain.handle(channel, (event, ...args: unknown[]) => result(async () => { trusted(event); return action(...args); }));
 }
+/**
+ * 匯入並探測單一來源；成功後取代舊來源與輸出目標參照。
+ * @param path 原生選檔或 preload 取得、尚待驗證的本機路徑。
+ * @returns 探測後的媒體資訊，不包含可供前端任意操作的來源路徑。
+ * @throws {MediaError} 工作忙碌、引擎不可用或來源不合法。
+ */
 async function importInput(path: unknown): Promise<MediaInfo> {
   if (selectingInput || jobs?.active) throw new MediaError('BUSY', '目前正在處理檔案，請等待作業結束。');
   selectingInput = true;
@@ -63,6 +93,10 @@ async function importInput(path: unknown): Promise<MediaInfo> {
     return media;
   } finally { selectingInput = false; }
 }
+/**
+ * 註冊狀態、選檔、輸出、轉檔、取消與 Finder 操作的受限 API。
+ * 輸出目標綁定來源與預設，覆寫確認由主程序的原生對話框處理。
+ */
 function registerIPC() {
   handle(CHANNELS.state, async () => ({ engine: { ready: !!engine, message: engineMessage }, presets: engine?.presets ?? [], settings, job: jobs?.current }));
   handle(CHANNELS.input, async () => {
@@ -112,6 +146,10 @@ function registerIPC() {
     shell.showItemInFolder(job.outputPath);
   });
 }
+/**
+ * 建立隔離且啟用 sandbox 的視窗，套用導覽、權限與 CSP 限制。
+ * @returns 頁面載入完成時結束；開發版載入 Vite，打包版載入本機檔案。
+ */
 async function createWindow() {
   window = new BrowserWindow({ width: 1120, height: 800, minWidth: 820, minHeight: 660,
     title: 'MediaWeave', backgroundColor: '#101417', titleBarStyle: 'hiddenInset',

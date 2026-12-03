@@ -1,3 +1,6 @@
+/**
+ * @file 驗證轉檔參數、IPC、進度、檔案安全、設定與受控子程序工作流程。
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm, symlink, link, readdir, chmod } from 'node:fs/promises';
@@ -16,7 +19,17 @@ import type { MediaInfo, ConversionJob } from '../src/shared/types.ts';
 
 const media: MediaInfo = { id: 'input-id', name: 'a.mp4', container: 'mp4', size: 30, duration: 10,
   streams: [{ index: 0, type: 'video', codec: 'h264' }, { index: 1, type: 'audio', codec: 'aac' }] };
+/**
+ * 建立以 Node.js 執行受控引擎替身的命令，驗證子程序生命週期。
+ * @param mode 替身引擎的成功、失敗、逾時或取消模式。
+ * @returns 測試用執行檔及固定前置參數。
+ */
 const command = (mode: string) => ({ file: process.execPath, prefix: [resolve('tests/fixtures/engine.mjs'), mode] });
+/**
+ * 建立獨立測試目錄，無論測試成功或失敗都於 finally 清除。
+ * @param action 接收暫存目錄路徑的非同步測試動作。
+ * @returns 測試與目錄清理完成後結束。
+ */
 async function workspace(action: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), 'mediaweave-test-'));
   try { await action(dir); } finally { await rm(dir, { recursive: true, force: true }); }

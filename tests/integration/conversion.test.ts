@@ -1,3 +1,6 @@
+/**
+ * @file 以真實隨附引擎生成素材，逐項驗證轉檔、音軌擷取及來源不變性。
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';

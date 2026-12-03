@@ -1,3 +1,6 @@
+/**
+ * @file 驗證自訂引擎與來源中繼資料後複製資源，產生版本、雜湊及授權紀錄。
+ */
 import { mkdir, copyFile, chmod, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';

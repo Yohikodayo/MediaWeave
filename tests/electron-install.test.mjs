@@ -1,3 +1,6 @@
+/**
+ * @file 以隔離替身驗證 Electron 安裝修復、校驗拒絕與失敗時保留原安裝。
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm, readdir } from 'node:fs/promises';
@@ -6,6 +9,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ensureElectron, verifyElectronArchive } from '../scripts/install-electron.mjs';
 
+/**
+ * 建立含版本、校驗資料與不完整舊安裝的測試目錄，結束後統一清理。
+ * @param {Function} action 接收套件根目錄與替身 ZIP 路徑的非同步測試。
+ * @returns {Promise<void>} 測試與清理結束後完成。
+ */
 async function fixture(action) {
   const root = await mkdtemp(join(tmpdir(), 'mediaweave-electron-'));
   try {
@@ -17,6 +25,12 @@ async function fixture(action) {
     await action(root, archive);
   } finally { await rm(root, { recursive: true, force: true }); }
 }
+/**
+ * 建立足以通過版本及主要執行檔檢查的測試替身，不代表真實 Electron。
+ * @param {string} destination 替身解壓目錄。
+ * @param {string} [version='1.0.0'] 替身版本字串。
+ * @returns {Promise<void>} 替身檔案建立完成後結束。
+ */
 async function complete(destination, version = '1.0.0') {
   await mkdir(join(destination, 'Electron.app/Contents/MacOS'), { recursive: true });
   await writeFile(join(destination, 'Electron.app/Contents/MacOS/Electron'), 'executable fixture', { mode: 0o755 });

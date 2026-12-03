@@ -1,3 +1,6 @@
+/**
+ * @file 從固定版本原始碼編譯本機影音引擎，並封存可重現建置需要的資料。
+ */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, copyFile, writeFile, rename, rm, access, open } from 'node:fs/promises';
@@ -7,6 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { checkBinary, sha256, run } from './engine-utils.mjs';
 import { SOURCES, ffmpegFlags, lameFlags, pkgconfFlags, assertRedistributable } from './engine-plan.mjs';
 
+/**
+ * 不使用 shell 啟動建置步驟，將輸出交給目前終端機並等待程序關閉。
+ * @param {string} file 執行檔路徑。
+ * @param {string[]} args 保留字面值的參數陣列。
+ * @param {object} [options={}] 子程序的工作目錄與環境等設定。
+ * @returns {Promise<void>} 程序以零結束碼關閉後完成。
+ * @throws {Error} 程序無法啟動、非零結束或被訊號終止。
+ */
 export async function execute(file, args, options = {}) {
   await new Promise((resolve, reject) => {
     const child = spawn(file, args, { ...options, shell: false, stdio: 'inherit' });
@@ -17,9 +28,22 @@ export async function execute(file, args, options = {}) {
     });
   });
 }
+/**
+ * 核對原始碼壓縮檔的 SHA-256，拒絕使用與固定版本不符的資料。
+ * @param {string} path 壓縮檔路徑。
+ * @param {string} expected 預先固定的 SHA-256 字串。
+ * @returns {Promise<void>} 雜湊相符後完成。
+ * @throws {Error} 檔案無法讀取或雜湊不符。
+ */
 export async function verifyArchive(path, expected) {
   if (await sha256(path) !== expected) throw new Error(`Source archive checksum mismatch: ${path}. Remove this archive and retry.`);
 }
+/**
+ * 優先使用已下載的原始碼；新下載先寫入 .part，校驗成功後才改名。
+ * @param {object} source 固定來源計畫中的下載與雜湊資料。
+ * @param {string} cache 原始碼下載快取目錄。
+ * @returns {Promise<string>} 通過 SHA-256 檢查的壓縮檔路徑。
+ */
 async function obtainSource(source, cache) {
   const archive = join(cache, source.filename);
   try { await access(archive); }
@@ -34,6 +58,12 @@ async function obtainSource(source, cache) {
   await verifyArchive(archive, source.sha256);
   return archive;
 }
+/**
+ * 重用有效引擎，或依序編譯 pkgconf、LAME 與 FFmpeg／FFprobe。
+ * 建置使用專案快取與鎖檔；驗證後才發布執行檔、原始碼、授權及資訊清單。
+ * @returns {Promise<void>} 已有可用快取或本次引擎準備完成後結束。
+ * @throws {Error} 平台、路徑、建置鎖、下載、編譯或引擎驗證失敗。
+ */
 export async function prepareEngines() {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Requires an Apple Silicon Mac (darwin-arm64).');
   const project = resolve(fileURLToPath(new URL('..', import.meta.url)));

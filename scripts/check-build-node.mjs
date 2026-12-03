@@ -1,3 +1,6 @@
+/**
+ * @file 限制封裝使用已驗證的 Node.js 24.15.x，避免解壓提前結束造成誤判。
+ */
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major !== 24 || minor !== 15) {
   console.error(`Packaging requires Node.js 24.15.x; current version is ${process.versions.node}.`);

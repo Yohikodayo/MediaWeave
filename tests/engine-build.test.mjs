@@ -1,3 +1,6 @@
+/**
+ * @file 驗證來源校驗、建置計畫與子程序失敗傳遞，不取代真實編譯測試。
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
