@@ -157,3 +157,19 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 **/.DS_Store
+
+# Local engine binaries and generated provenance (included in packaged releases)
+resources/bin/darwin-arm64/ffmpeg
+resources/bin/darwin-arm64/ffprobe
+resources/bin/darwin-arm64/manifest.json
+resources/licenses/FFmpeg-LICENSE.txt
+resources/licenses/engine-provenance.json
+resources/licenses/*-package.json
+resources/licenses/*-notice.txt
+resources/licenses/ffmpeg-*
+resources/licenses/ffprobe-*
+resources/licenses/GPL-*.txt
+resources/licenses/LGPL-*.txt
+resources/licenses/LAME-LICENSE.txt
+resources/licenses/PKGCONF-LICENSE.txt
+resources/licenses/sources/
