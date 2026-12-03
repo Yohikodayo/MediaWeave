@@ -1,7 +1,7 @@
 {
   "name": "mediaweave",
   "productName": "MediaWeave",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Offline video and audio conversion for macOS",
   "main": ".vite/build/main.js",
   "author": "Yohiko",
