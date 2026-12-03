@@ -1,0 +1,31 @@
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import { stat } from 'node:fs/promises';
+import type { MediaInfo, MediaStream } from '../../shared/types.ts';
+import { capture } from './process.ts';
+import type { Command } from './process.ts';
+import { MediaError } from '../services/errors.ts';
+export function parseProbe(raw: string, name: string, size: number): MediaInfo {
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new MediaError('INVALID_INPUT', '媒體資訊不是有效的 JSON。'); }
+  if (!data || !Array.isArray(data.streams) || !data.format) throw new MediaError('INVALID_INPUT', '媒體資訊不完整。');
+  const streams: MediaStream[] = [];
+  for (const stream of data.streams) {
+    if (!stream || !['video', 'audio'].includes(stream.codec_type) || !Number.isInteger(stream.index) || stream.index < 0 || stream.disposition?.attached_pic === 1) continue;
+    streams.push({ index: stream.index, type: stream.codec_type, codec: String(stream.codec_name ?? 'unknown'),
+      ...(Number.isFinite(stream.width) ? { width: stream.width } : {}),
+      ...(Number.isFinite(stream.height) ? { height: stream.height } : {}),
+      ...(Number.isFinite(stream.channels) ? { channels: stream.channels } : {}),
+      ...(Number.isFinite(Number(stream.sample_rate)) ? { sampleRate: Number(stream.sample_rate) } : {}) });
+  }
+  if (!streams.length) throw new MediaError('INVALID_INPUT', '檔案中找不到可轉換的影片或音訊串流。');
+  const duration = Number(data.format.duration);
+  return { id: randomUUID(), name, size, container: String(data.format.format_name ?? 'unknown'), streams,
+    ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}) };
+}
+export async function probe(command: Command, path: string): Promise<MediaInfo> {
+  const info = await stat(path);
+  if (!info.isFile()) throw new MediaError('INVALID_INPUT', '請選擇一般影音檔案。');
+  const raw = await capture(command, ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_format', '-show_streams', '-of', 'json', '-i', path]);
+  return parseProbe(raw, basename(path), info.size);
+}
