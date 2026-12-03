@@ -1,0 +1,9 @@
+{
+  "sourceUrl": "https://example.org/replace-with-exact-reviewed-binary-source",
+  "sourceCodeUrl": "https://example.org/replace-with-corresponding-source-and-build-scripts",
+  "license": "REPLACE_WITH_EFFECTIVE_LICENSE_OF_THIS_BUILD",
+  "licenseTextFile": "/absolute/path/to/full-third-party-license-text.txt",
+  "distributionNotes": "REPLACE_WITH_REVIEWED_DISTRIBUTION_OBLIGATIONS_AND_SOURCE_AVAILABILITY",
+  "ffmpegSha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "ffprobeSha256": "REPLACE_WITH_REVIEWED_SHA256"
+}

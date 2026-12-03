@@ -4,7 +4,7 @@
 
 MediaWeave 是離線優先的 macOS 影片／音訊轉檔桌面軟體，以 Electron、Vue 3、TypeScript 與 FFmpeg 建置，透過 Electron Forge 發行 DMG。
 
-本文件是待實作的設計基準，不代表應用程式、腳本或發行流程已完成。開發行為遵循同目錄 ANGENTS.md；若啟用工具自動載入，將該檔改名為 AGENTS.md。
+本文件為系統設計與實作對照。核心原始碼與腳本已建立；實際執行驗證狀態見 acceptance.md，不代表發行流程已完成。開發行為遵循專案根目錄 ANGENTS.md；若啟用工具自動載入，將該檔改名為 AGENTS.md。
 
 第一階段交付 Apple Silicon arm64 單檔轉換。使用者不必安裝 Node.js 或 FFmpeg，媒體不離開本機。不使用 Xcode IDE 或完整 Xcode；使用獨立 Apple Command Line Tools。
 
@@ -57,7 +57,7 @@ FFmpeg 可在開發時透過 Homebrew 或經驗證的預編譯版本取得；正
 
 ## 建議目錄
 
-以下為規劃路徑，尚未建立：
+目前原始碼路徑如下；Intel 資源與自訂視覺發行資產仍為後續規劃：
 
 | 路徑 | 內容 |
 | --- | --- |
@@ -72,7 +72,7 @@ FFmpeg 可在開發時透過 Homebrew 或經驗證的預編譯版本取得；正
 | resources/bin/darwin-arm64/ | arm64 FFmpeg 與 FFprobe |
 | resources/bin/darwin-x64/ | 後續 Intel 版本的執行檔 |
 | resources/licenses/ | 第三方授權、版本與來源說明 |
-| build/ | App icon、DMG 圖片與發行資產 |
+| build/ | 後續自訂 App icon、DMG 圖片與發行資產 |
 | tests/ | 單元與必要整合測試 |
 | forge.config.ts | Vite、封裝、簽章與 DMG 設定 |
 
@@ -103,7 +103,8 @@ Main 保存已選檔案的參照，Renderer 使用 inputId／outputTargetId 識�
 - 使用 -progress pipe:1、-nostats、-nostdin；stdout 解析進度，stderr 收集診斷。
 - 暫存檔保留可識別的副檔名或明確指定 muxer；每個工作獨立命名。
 - 依輸出時間與來源時長估算進度，限制在完成前不顯示 100%；直播或未知時長採不確定進度。
-- 第一階段使用預設中明確指定的編碼器。VideoToolbox 硬體加速列為後續功能，須另行驗證品質、能力與參數差異。
+- 為移除 nonfree 預編譯引擎，第一階段改用原始碼編譯的 LGPL FFmpeg，H.264 預設指定 h264_videotoolbox；品質使用 2／5／10 Mbps 的目標位元率，不使用 libx264 的 CRF／preset 參數。音訊使用原生 AAC／PCM／FLAC 與靜態 LAME。
+- 啟動時實際測試 VideoToolbox 編碼工作階段。若不可用且引擎有 mpeg4 編碼器，將影片預設改為明確標示的 MPEG-4 Part 2 軟體模式；產生的參數不包含 VideoToolbox 專用選項。預設顯示名稱與實際使用的編碼器一致。
 - 取消時發送終止訊號，寬限時間後仍未結束才強制終止；收到 close 後清理暫存檔。
 - 成功需要 FFmpeg 正常結束且輸出通過基本存在性與探測檢查，再提交至最終位置。輸出提交失敗時回報明確錯誤並保留可恢復結果。
 - 提交前再次檢查輸出衝突；未確認覆寫時採避免覆寫的提交機制，防止轉檔期間新出現的檔案被取代。
@@ -121,9 +122,11 @@ Main 保存已選檔案的參照，Renderer 使用 inputId／outputTargetId 識�
 3. 使用 Forge Packager 的 extraResource 等設定，將對應架構引擎與授權複製至 App Resources；可執行檔不得放入 ASAR。
 4. 開發時從專案資源目錄解析引擎路徑，正式版從 process.resourcesPath 解析。檢查執行權限、架構、最低 macOS 版本及動態依賴。
 5. 本機測試由 DMG maker 產生映像檔；提供 Applications 捷徑，讓使用者拖曳安裝。
-6. 正式發行使用 Developer ID Application 簽署內含執行檔與 App，啟用合適的 hardened runtime 與最小必要 entitlements。
-7. 將發行產物提交 Apple 公證，取得成功結果並附加票證；具體提交 App 或 DMG 的順序由 Forge hooks 統一配置，避免打包後修改已簽署內容。
-8. 驗證簽章、公證票證及 Gatekeeper，從實際下載的 DMG 於另一台相容 Mac 測試啟動與轉檔。
+6. 依目前交付需求，停用 Developer ID 簽章與 Apple 公證；postPackage 使用本機 ad-hoc 簽章，不需要憑證或開發者帳號。
+7. 第一次開啟下載的 App 若被 Gatekeeper 阻擋，使用者依 Apple 支援流程在「隱私權與安全性」中確認「強制打開」。不自動停用系統防護。
+8. 從實際下載的 DMG 於另一台相容 Mac 測試拖曳安裝、首次開啟與轉檔。
+
+引擎由 `npm install` 的 postinstall 自動編譯。FFmpeg 7.1.6／LAME 4.0 原始碼下載網址與 SHA-256 固定於 `scripts/engine-plan.mjs`；使用獨立 Command Line Tools，停用 GPL、nonfree 與外部依賴自動偵測。建置快取於 `.cache/engine-build`，並保留來源壓縮檔、版本、編譯腳本、建置參數、雜湊與授權文字至 App Resources。`prePackage` 重用或建立資源後檢查架構、最低系統與動態依賴；這些是本機相容性檢查，不是 Apple 公證。
 
 建立 DMG 不等於完成正式簽章與公證。使用 notarytool 可在僅安裝 Command Line Tools 的環境公證。發行憑證與認證資訊從 Keychain／secrets 取得，不提交版控。
 
